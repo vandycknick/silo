@@ -97,7 +97,33 @@ pub(crate) fn native_message(error: &libvm::LibVmError) -> String {
 }
 
 fn live_refusal(value: &vm_spec::live::LiveOperationUnsupported) -> String {
-    use vm_spec::live::{LiveBackend, LiveLane};
+    use vm_spec::live::{LiveBackend, LiveDeviceSubject, LiveLane, LiveOperation};
+
+    if let Some(subject) = &value.reason.subject {
+        let device = match subject {
+            LiveDeviceSubject::Virtiofs => "has a shared directory".to_owned(),
+            LiveDeviceSubject::Rosetta => "has Rosetta enabled".to_owned(),
+            LiveDeviceSubject::Tap => "has a TAP network attachment".to_owned(),
+            LiveDeviceSubject::Gpu => "has a GPU".to_owned(),
+            LiveDeviceSubject::Nested => "has nested virtualization enabled".to_owned(),
+            LiveDeviceSubject::Tee => "uses confidential memory".to_owned(),
+            LiveDeviceSubject::GuestProfile { profile } => {
+                format!("runs the unsupported guest profile `{profile}`")
+            }
+        };
+        let action = match value.operation {
+            LiveOperation::Pause => "paused",
+            LiveOperation::Capture | LiveOperation::Incremental => {
+                "hibernated or snapshotted with memory"
+            }
+            LiveOperation::Restore => "restored",
+            LiveOperation::Fork => "forked while running",
+        };
+        return format!(
+            "this machine {device}, and Silo cannot save that part of a running machine, \
+             so it cannot be {action} ({value})"
+        );
+    }
 
     match (value.backend, value.lane) {
         (LiveBackend::Vz, _) => {
@@ -135,6 +161,31 @@ mod tests {
         assert!(line.ends_with("; snapshots, forks and live operations need the krun backend"));
         assert!(!line.contains("silo stop"));
         assert!(!line.contains("checkpoint"));
+    }
+
+    #[test]
+    fn device_refusals_say_what_the_machine_has_and_what_is_refused() {
+        use vm_spec::live::{LiveBackend, LiveDeviceSubject, LiveLane, LiveOperation};
+        use vm_spec::live::{LiveOperationUnsupported, LiveUnsupportedReason};
+
+        let refusal = |operation, subject| {
+            crate::errors::live_refusal(&LiveOperationUnsupported {
+                operation,
+                backend: LiveBackend::Krun,
+                lane: LiveLane::HvfArm64,
+                reason: LiveUnsupportedReason::device(subject),
+            })
+        };
+        assert_eq!(
+            refusal(LiveOperation::Capture, LiveDeviceSubject::Virtiofs),
+            "this machine has a shared directory, and Silo cannot save that part of a running \
+             machine, so it cannot be hibernated or snapshotted with memory (capture \
+             unsupported: device-profile-rejected (subject=virtiofs) (backend=krun, \
+             lane=hvf-arm64))"
+        );
+        let fork = refusal(LiveOperation::Fork, LiveDeviceSubject::Rosetta);
+        assert!(fork.starts_with("this machine has Rosetta enabled, "));
+        assert!(fork.contains("so it cannot be forked while running ("));
     }
 
     #[test]

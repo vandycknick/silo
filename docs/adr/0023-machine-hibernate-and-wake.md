@@ -351,6 +351,7 @@ User-facing messages say what happened and what to do:
 | Hibernate succeeds | `Hibernated NAME` |
 | Capture unavailable on a home without a catalog | The host's typed `capture` refusal, without initializing the home. |
 | VZ backend | `capture unsupported: backend-excluded (backend=vz, lane=not-applicable)` with guidance to use krun. |
+| Machine has a device that cannot be captured (shared directory, Rosetta, GPU and the others ADR 0021 lists) | `this machine has a shared directory, and Silo cannot save that part of a running machine, so it cannot be hibernated or snapshotted with memory (capture unsupported: device-profile-rejected (subject=virtiofs) ...)`: plain reason first, typed refusal in parentheses. |
 | Not running or paused | ``machine `NAME` is not running; start it with `silo start NAME` `` |
 | Already hibernated | ``machine `NAME` is already hibernated; wake it with `silo start NAME` `` |
 | Temporary machine | ``machine `NAME` is a temporary `silo run` machine and cannot be hibernated`` |
