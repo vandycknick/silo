@@ -44,6 +44,7 @@ pub fn print(error: &Report, verbose: u8) {
             lane: *lane,
             reason: reason.clone(),
         };
+        tracing::debug!(%refusal, "live operation refused");
         eprintln!("{} {}", crate::ui::error_label(), live_refusal(&refusal));
         return;
     }
@@ -101,15 +102,13 @@ fn live_refusal(value: &vm_spec::live::LiveOperationUnsupported) -> String {
 
     if let Some(subject) = &value.reason.subject {
         let device = match subject {
-            LiveDeviceSubject::Virtiofs => "has a shared directory".to_owned(),
-            LiveDeviceSubject::Rosetta => "has Rosetta enabled".to_owned(),
-            LiveDeviceSubject::Tap => "has a TAP network attachment".to_owned(),
-            LiveDeviceSubject::Gpu => "has a GPU".to_owned(),
-            LiveDeviceSubject::Nested => "has nested virtualization enabled".to_owned(),
-            LiveDeviceSubject::Tee => "uses confidential memory".to_owned(),
-            LiveDeviceSubject::GuestProfile { profile } => {
-                format!("runs the unsupported guest profile `{profile}`")
-            }
+            LiveDeviceSubject::Virtiofs => "a shared directory".to_owned(),
+            LiveDeviceSubject::Rosetta => "Rosetta".to_owned(),
+            LiveDeviceSubject::Tap => "a TAP network".to_owned(),
+            LiveDeviceSubject::Gpu => "a GPU".to_owned(),
+            LiveDeviceSubject::Nested => "nested virtualization".to_owned(),
+            LiveDeviceSubject::Tee => "confidential memory".to_owned(),
+            LiveDeviceSubject::GuestProfile { profile } => format!("guest profile `{profile}`"),
         };
         let action = match value.operation {
             LiveOperation::Pause => "paused",
@@ -119,10 +118,7 @@ fn live_refusal(value: &vm_spec::live::LiveOperationUnsupported) -> String {
             LiveOperation::Restore => "restored",
             LiveOperation::Fork => "forked while running",
         };
-        return format!(
-            "this machine {device}, and Silo cannot save that part of a running machine, \
-             so it cannot be {action} ({value})"
-        );
+        return format!("a machine with {device} cannot be {action}");
     }
 
     match (value.backend, value.lane) {
@@ -178,14 +174,12 @@ mod tests {
         };
         assert_eq!(
             refusal(LiveOperation::Capture, LiveDeviceSubject::Virtiofs),
-            "this machine has a shared directory, and Silo cannot save that part of a running \
-             machine, so it cannot be hibernated or snapshotted with memory (capture \
-             unsupported: device-profile-rejected (subject=virtiofs) (backend=krun, \
-             lane=hvf-arm64))"
+            "a machine with a shared directory cannot be hibernated or snapshotted with memory"
         );
-        let fork = refusal(LiveOperation::Fork, LiveDeviceSubject::Rosetta);
-        assert!(fork.starts_with("this machine has Rosetta enabled, "));
-        assert!(fork.contains("so it cannot be forked while running ("));
+        assert_eq!(
+            refusal(LiveOperation::Fork, LiveDeviceSubject::Rosetta),
+            "a machine with Rosetta cannot be forked while running"
+        );
     }
 
     #[test]

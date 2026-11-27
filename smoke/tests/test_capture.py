@@ -184,7 +184,7 @@ def test_capture_rejects_readonly_virtiofs_before_freeze(silo: Silo, capture_ima
         staged_before = set(captures.iterdir())
         result = silo.run("snapshot", "create", name, "--memory", "--name", "must-not-exist", expect=None)
         assert result.returncode != 0
-        assert "device-profile-rejected" in result.stderr and "virtiofs" in result.stderr
+        assert "a machine with a shared directory cannot be" in result.stderr, result.stderr
         assert procs.query(silo.ws.state_db(), "SELECT COUNT(*) FROM live_command") == before
         counter.advances()
         observed = silo.info(name)
