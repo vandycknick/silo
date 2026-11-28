@@ -21,7 +21,7 @@ pkgs.mkShell {
     pkgs.xz
   ]
   ++ pkgs.lib.optional (rustToolchain != null) rustToolchain
-  ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+  ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     pkgs.bc
     pkgs.binutils
     pkgs.bison

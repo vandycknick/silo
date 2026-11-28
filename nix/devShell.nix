@@ -20,7 +20,7 @@ let
     pkgs.python3
   ]
   # `make package DMG=1` installs the pinned create-dmg with npm.
-  ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [ pkgs.nodejs_26 ];
+  ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.nodejs_26 ];
   # Everything needed to compile, lint, and test the workspace. Deliberately
   # omits the cross-compilation and packaging tools that only release builds
   # invoke, because CI pays to download this closure on every runner.
@@ -33,14 +33,14 @@ let
       pkgs.gnutar
       pkgs.zstd
     ]
-    ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+    ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
       pkgs.dtc
       pkgs.libcap_ng
       pkgs.patchelf
       llvm.clang
       llvm.libclang
     ]
-    ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
+    ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
       pkgs.lld
       llvm.clang
       llvm.libclang
@@ -58,7 +58,7 @@ let
       pkgs.uv
       pkgs.openssl
     ]
-    ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+    ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
       pkgs.pkg-config
       pkgs.virglrenderer
     ];
@@ -90,14 +90,14 @@ in
     shellHook = ''
       workspace_root="$(pwd -P)"
       export PATH="$workspace_root/target/debug:$workspace_root/scripts:${pkgs.lib.makeBinPath releasePackages}:/usr/bin:/bin:/usr/sbin:/sbin"
-      ${pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+      ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
         export CC=/usr/bin/cc
         export CXX=/usr/bin/c++
         export AR=/usr/bin/ar
         export LD=/usr/bin/ld
         export PKG_CONFIG=/usr/bin/pkg-config
       ''}
-      ${pkgs.lib.optionalString pkgs.stdenv.isDarwin ''
+      ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
         unset DEVELOPER_DIR SDKROOT CC CXX AR LD PKG_CONFIG
       ''}
       unset NIX_CC NIX_BINTOOLS
