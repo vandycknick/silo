@@ -21,7 +21,8 @@ use eyre::{bail, Context as _};
 use libvm::{
     MachineHostMemoryReclaim, MachineHostMemoryReclaimBacking,
     MachineHostMemoryReclaimQualification, MachineHostMemoryReclaimReason,
-    MachineMemoryReclaimReport, MachineReadinessOutcome, MachineStatus,
+    MachineMemoryReclaimReport, MachineObservation, MachineReadinessOutcome, MachineRunId,
+    MachineStatus,
 };
 use nix::fcntl::{Flock, FlockArg};
 use silod_spec::status::{MemoryReclaimOutcome, SystemPhase, SystemStatus};
@@ -83,15 +84,17 @@ impl Shutdown {
     }
 }
 
-/// The running system VM the supervisor started or adopted.
+/// The running system VM the supervisor started or adopted, and the run it activated.
 struct Active {
     machine: SystemMachine,
     machine_id: String,
+    run_id: MachineRunId,
 }
 
 enum Next {
     Shutdown,
-    /// The VM was replaced by an upgrade or restored by a rollback; boot it again.
+    /// The VM was replaced by an upgrade, restored by a rollback, or restarted or
+    /// stopped behind the supervisor's back; boot or adopt it and activate again.
     Restart,
 }
 
@@ -343,6 +346,16 @@ impl Supervisor {
             if !ticks.is_multiple_of(HEALTH_INTERVAL.as_secs() / TICK_INTERVAL.as_secs()) {
                 continue;
             }
+            if self.run_replaced(active).await {
+                append_log(
+                    &self.paths,
+                    &format!(
+                        "system VM run {} is no longer current; reactivating the engine",
+                        active.run_id
+                    ),
+                )?;
+                return Ok(Next::Restart);
+            }
             match probe_docker_socket(&self.desired.config.docker_socket) {
                 Ok(()) => {
                     consecutive_failures = 0;
@@ -362,6 +375,23 @@ impl Supervisor {
                     }
                 }
             }
+        }
+    }
+
+    /// Engine activation belongs to one guest boot. Nothing forbids `silo restart`
+    /// or `silo stop` on the system VM, and the guest can reboot itself, so a new or
+    /// missing run leaves Docker down until the supervisor activates it again.
+    async fn run_replaced(&mut self, active: &Active) -> bool {
+        let Ok(runtime) = connected(&mut self.runtime) else {
+            return false;
+        };
+        match runtime.inspect_machine(&active.machine_id).await {
+            Ok(observed) => observed_run_replaced(
+                observed.observation,
+                observed.run_id.as_ref(),
+                &active.run_id,
+            ),
+            Err(_) => false,
         }
     }
 
@@ -647,9 +677,12 @@ fn attempt<'a>(
                 Box::pin(machine.start_with_options(options)).await?.run_id
             }
         };
-        let run_id = run_id.to_string();
-        let live = live_report_for_run(machine.inspect().await?.live, &machine_data.id, &run_id)?;
-        status.run_id = Some(run_id);
+        let live = live_report_for_run(
+            machine.inspect().await?.live,
+            &machine_data.id,
+            run_id.as_str(),
+        )?;
+        status.run_id = Some(run_id.to_string());
         status.actual_backend = Some(live.backend.to_string());
         status.live = Some(live);
         status.phase = SystemPhase::WaitingGuest;
@@ -678,8 +711,19 @@ fn attempt<'a>(
         Ok(Active {
             machine,
             machine_id: machine_data.id,
+            run_id,
         })
     })
+}
+
+/// Only an observed status proves which run is current; a last-known or
+/// unavailable one says nothing, so keep supervising and look again later.
+fn observed_run_replaced(
+    observation: MachineObservation,
+    current: Option<&MachineRunId>,
+    activated: &MachineRunId,
+) -> bool {
+    observation == MachineObservation::Observed && current != Some(activated)
 }
 
 const fn initial_host_memory_reclaim_effective(requested: bool) -> Option<bool> {
@@ -1059,6 +1103,39 @@ mod tests {
         assert_eq!(startup_retry_delay(4), Duration::from_secs(40));
         assert_eq!(startup_retry_delay(5), Duration::from_secs(60));
         assert_eq!(startup_retry_delay(u32::MAX), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn only_an_observed_different_or_missing_run_needs_reactivation() {
+        use crate::daemon::supervisor::observed_run_replaced;
+        use libvm::{MachineObservation, MachineRunId};
+        let activated: MachineRunId = "b010fb2f-a27c-412c-952f-347bb43d4d89".parse().unwrap();
+        let restarted: MachineRunId = "c174c573-9cda-4743-8dc9-e34bc975bd83".parse().unwrap();
+        let observed = MachineObservation::Observed;
+        assert!(!observed_run_replaced(
+            observed,
+            Some(&activated),
+            &activated
+        ));
+        // `silo restart`: same machine, new boot, engine never activated.
+        assert!(observed_run_replaced(
+            observed,
+            Some(&restarted),
+            &activated
+        ));
+        // `silo stop` or a crash: nothing runs.
+        assert!(observed_run_replaced(observed, None, &activated));
+        for unproven in [
+            MachineObservation::LastKnown,
+            MachineObservation::Unavailable,
+        ] {
+            assert!(!observed_run_replaced(
+                unproven,
+                Some(&restarted),
+                &activated
+            ));
+            assert!(!observed_run_replaced(unproven, None, &activated));
+        }
     }
 
     #[test]

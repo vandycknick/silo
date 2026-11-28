@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed: after `silo restart silo-system` (or `silo stop`, a crash, or a reboot
+  inside the guest) the Docker socket answered every request with `EOF` until
+  the daemon was restarted. The daemon activated Docker only on the boot it
+  started itself and then just kept reporting `degraded`. It now notices that
+  the system VM's run changed or ended, starts or adopts it, and activates
+  Docker again.
 - Fixed: on macOS a new connection to a guest could be cut off the moment it
   was made when another connection was being closed at the same time. After
   `silo resume` this showed up as a resume that took about 13 seconds or

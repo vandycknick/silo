@@ -50,9 +50,8 @@ impl SystemRuntime {
         machine.inner.update(update).await.map_err(Into::into)
     }
 
-    /// Stops the daemon-managed system machine. Bypasses the ordinary-mutation guard,
-    /// which exists to keep `silo stop`/`rm` away from that machine; callers here are
-    /// the daemon lifecycle paths that own it.
+    /// Stops the daemon-managed system machine with the caller's timeout; callers
+    /// here are the daemon lifecycle paths that own it.
     pub(crate) async fn stop_system_machine(
         &mut self,
         reference: &str,
