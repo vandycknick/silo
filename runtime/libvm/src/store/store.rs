@@ -3042,6 +3042,28 @@ pub(crate) mod tests {
         .await
         .is_err());
         tx.rollback().await.unwrap();
+        // A share holding the whole Silo home (a shared home directory) is
+        // not a claim on store files, or cleanup would stall for its lifetime.
+        for source in [
+            paths.home().to_path_buf(),
+            paths.home().parent().unwrap().to_path_buf(),
+        ] {
+            config.spec.mounts = vec![vm_spec::Mount {
+                source,
+                tag: "/host".into(),
+                read_only: false,
+            }];
+            db.save_machine_config(&config).await.unwrap();
+            let mut tx = db.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            crate::store::ensure_cache_paths_unreferenced(
+                &mut tx,
+                std::slice::from_ref(&candidate),
+                &db.home,
+            )
+            .await
+            .unwrap();
+            tx.rollback().await.unwrap();
+        }
         assert_eq!(std::fs::metadata(candidate).unwrap().len(), 512);
     }
 

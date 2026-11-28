@@ -177,6 +177,15 @@ pub(crate) async fn ensure_capture_paths_unreferenced(
     ensure_paths_unreferenced(connection, candidates, home, true).await
 }
 
+/// A dependency pins a candidate that it lies inside, and a directory
+/// dependency also pins every candidate below it. The one exception is a
+/// directory holding the whole Silo home (a shared home directory, say): that
+/// is host data which happens to contain the store, not a claim on its files.
+pub(crate) fn pins(dependency: &Path, directory: bool, candidate: &Path, home: &Path) -> bool {
+    dependency.starts_with(candidate)
+        || (directory && !home.starts_with(dependency) && candidate.starts_with(dependency))
+}
+
 async fn ensure_paths_unreferenced(
     connection: &mut sqlx::SqliteConnection,
     candidates: &[PathBuf],
@@ -190,6 +199,7 @@ async fn ensure_paths_unreferenced(
         .iter()
         .map(|path| resolve(path))
         .collect::<Result<Vec<_>, _>>()?;
+    let home = &resolve(home)?;
     let machines =
         sqlx::query("SELECT id, name, json(config_json) AS config_json FROM machine_config")
             .fetch_all(&mut *connection)
@@ -206,10 +216,10 @@ async fn ensure_paths_unreferenced(
                 config.machine_dir.join(path)
             };
             let dependency = resolve(&absolute)?;
-            if candidates.iter().any(|candidate| {
-                dependency.starts_with(candidate)
-                    || (directory && candidate.starts_with(&dependency))
-            }) {
+            if candidates
+                .iter()
+                .any(|candidate| pins(&dependency, directory, candidate, home))
+            {
                 return Err(LibVmError::CacheDependency {
                     machine: config.id.to_string(),
                     path: absolute,
@@ -242,10 +252,10 @@ async fn ensure_paths_unreferenced(
                 });
             }
             let dependency = resolve(&path)?;
-            if candidates.iter().any(|candidate| {
-                dependency.starts_with(candidate)
-                    || (directory && candidate.starts_with(&dependency))
-            }) {
+            if candidates
+                .iter()
+                .any(|candidate| pins(&dependency, directory, candidate, home))
+            {
                 return Err(LibVmError::CacheDependency {
                     machine: operation.machine_id.to_string(),
                     path,
@@ -259,6 +269,7 @@ async fn ensure_paths_unreferenced(
 /// Resolve proposed dependencies before entering catalog coordination. The SQL
 /// admission check below consumes only these plain path facts.
 pub(crate) struct ConfigurationPaths {
+    pub(crate) home: PathBuf,
     pub(crate) machines: PathBuf,
     pub(crate) resources: Vec<(PathBuf, bool)>,
 }
@@ -302,6 +313,7 @@ impl ConfigurationPaths {
             resources.push((resolved, directory));
         }
         Ok(Self {
+            home: resolve(&absolute_home)?,
             machines,
             resources,
         })

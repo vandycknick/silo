@@ -942,8 +942,7 @@ impl Store {
             };
             for (resource, directory) in paths.resources.iter().skip(usize::from(capture_staging)) {
                 if [&source, &quarantine].iter().any(|candidate| {
-                    resource.starts_with(candidate)
-                        || (*directory && candidate.starts_with(resource))
+                    crate::store::cache_paths::pins(resource, *directory, candidate, &paths.home)
                 }) {
                     return Err(LibVmError::CacheDependency {
                         machine: format!("cleanup operation {operation}"),

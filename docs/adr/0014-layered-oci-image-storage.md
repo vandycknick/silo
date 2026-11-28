@@ -2802,7 +2802,11 @@ retained closure.
 Object recovery uses bounded discovery batches and reverse digest reachability
 lookups. Before deleting an otherwise unreferenced object, it applies the same
 persisted external-resource protection as stream/staging recovery, including
-machine disks, boot assets and containing directory mounts. Exclusive roots,
+machine disks, boot assets and containing directory mounts. A directory mount
+that contains the whole Silo home (a shared home directory, for example) is
+the one exception: it is host data that happens to hold the store, not a claim
+on store files, and it does not defer cleanup. A mount of a directory inside
+the home still does. Exclusive roots,
 SQL deletion authorization and the writable catalog capability remain live
 through actual removal and durability work, even if the caller is cancelled.
 A protected object defers its current batch and stops the remaining startup
