@@ -30,7 +30,7 @@ use crate::{
         identity_source::IdentitySource,
         jobs,
         metrics::Metrics,
-        service::{enrollment::NodePin, Service, ServiceConfig},
+        service::{enrollment::NodePin, Service, ServiceConfig, VersionSource},
         ssh::server::Server,
         state,
         tailnet::{
@@ -183,6 +183,16 @@ fn identity_source(current: CurrentGate, settings: &TailscaleConfig) -> Identity
     })
 }
 
+/// Reads the version from whichever tsgate is current, so a restarted or
+/// replaced tsgate reports its own release.
+fn tailscale_version_source(current: CurrentGate) -> VersionSource {
+    Arc::new(move || {
+        let gate = current.read().clone()?;
+        let version = gate.state().borrow().tailscale_version.clone();
+        version
+    })
+}
+
 struct Frontends {
     service: Arc<Service>,
     ssh: Arc<Server>,
@@ -294,7 +304,7 @@ async fn frontends(
     ctx: &LobbyContext,
     node: &NodeState,
     credentials: &Credentials,
-    identity: IdentitySource,
+    current: &CurrentGate,
     metrics: Arc<Metrics>,
     jobs: Arc<jobs::Registry>,
     storage: Storage,
@@ -346,6 +356,7 @@ async fn frontends(
         audit: storage.audit,
         jobs,
         visible_names: Arc::new(|| Box::pin(async { Ok(Vec::new()) })),
+        tailscale_version: tailscale_version_source(current.clone()),
         node_pin: Some(pin),
         lobby_hostname: ctx.settings.hostname().into(),
         vm_nodes_enabled: true,
@@ -355,7 +366,7 @@ async fn frontends(
     let ssh = Arc::new(Server::new(
         ctx.host.home(),
         &ctx.settings,
-        identity,
+        identity_source(current.clone(), &ctx.settings),
         service.clone(),
     )?);
     Ok(Frontends {
@@ -462,7 +473,7 @@ async fn run_inner(ctx: &LobbyContext, cancel: CancellationToken) -> eyre::Resul
                             let storage = storage.take().ok_or_else(|| eyre::eyre!("lobby storage already consumed"))?;
                             fronts = Some(tokio::select! {
                                 _ = cancel.cancelled() => return Ok(()),
-                                result = frontends(ctx, &state, &credentials, identity.clone(), metrics.clone(), jobs.clone(), storage) => result?,
+                                result = frontends(ctx, &state, &credentials, &current, metrics.clone(), jobs.clone(), storage) => result?,
                             });
                         }
                         ctx.publisher.set_lobby(Some(audited_status(&state, restarts, audit_state.borrow_and_update().as_deref())))?;
@@ -560,8 +571,8 @@ mod tests {
             metrics::Metrics,
             service::testing,
             supervisor::{
-                credential, identity_source, lobby_status, run, CurrentGate, LobbyContext,
-                CAPABILITY, SECRET_LIMIT, STOP_BUDGET,
+                credential, identity_source, lobby_status, run, tailscale_version_source,
+                CurrentGate, LobbyContext, CAPABILITY, SECRET_LIMIT, STOP_BUDGET,
             },
             tailnet::{
                 tsgate::Tsgate,
@@ -1068,6 +1079,11 @@ mod tests {
             let gate = Arc::new(gate);
             running(&gate).await;
             let current: CurrentGate = Arc::new(parking_lot::RwLock::new(Some(gate.clone())));
+            assert_eq!(
+                tailscale_version_source(current.clone())(),
+                Some(testing::tsgate_tailscale_version())
+            );
+            assert_eq!(tailscale_version_source(CurrentGate::default())(), None);
             let identity: IdentitySource = identity_source(current, &Default::default());
             let request =
                 serde_json::to_string("GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();

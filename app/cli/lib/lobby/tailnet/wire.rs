@@ -115,6 +115,9 @@ pub(crate) struct NodeState {
     pub(crate) tags: Vec<String>,
     #[serde(default)]
     pub(crate) error: Option<String>,
+    /// The tailscale.com release compiled into this tsgate process.
+    #[serde(default)]
+    pub(crate) tailscale_version: Option<String>,
 }
 
 impl NodeState {
@@ -127,6 +130,7 @@ impl NodeState {
             suffix: None,
             tags: Vec::new(),
             error: None,
+            tailscale_version: None,
         }
     }
 }
@@ -287,7 +291,8 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use crate::lobby::tailnet::wire::{
-        encode, Bootstrap, Decoder, Event, Listener, Phase, Request, WireError, MAX_FRAME,
+        encode, Bootstrap, Decoder, Event, Listener, NodeState, Phase, Request, WireError,
+        MAX_FRAME,
     };
 
     fn frame(json: &str) -> Vec<u8> {
@@ -418,6 +423,26 @@ mod tests {
                 other => panic!("unexpected {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn state_frames_carry_the_optional_tailscale_version() {
+        let mut decoder = Decoder::default();
+        let mut bytes =
+            frame(r#"{"type":"state","phase":"running","tags":[],"tailscale_version":"1.106.1"}"#);
+        bytes.extend(frame(r#"{"type":"state","phase":"starting","tags":[]}"#));
+        decoder.push(&bytes, vec![]).unwrap();
+        let events = decode_all(&mut decoder).unwrap();
+        decoder.finish().unwrap();
+        let versions: Vec<_> = events
+            .iter()
+            .map(|event| match event {
+                Event::State(state) => state.tailscale_version.as_deref(),
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(versions, vec![Some("1.106.1"), None]);
+        assert_eq!(NodeState::starting().tailscale_version, None);
     }
 
     #[test]

@@ -89,6 +89,7 @@ pub(crate) async fn fixture_with_scenario(scenario: Option<test_utils::Scenario>
             Arc::new(crate::lobby::metrics::Metrics::new()),
         )),
         visible_names: Arc::new(|| Box::pin(async { Ok(Vec::new()) })),
+        tailscale_version: Arc::new(|| None),
         node_pin: None,
         lobby_hostname: "silo".into(),
         vm_nodes_enabled: false,
@@ -250,4 +251,26 @@ impl Fixture {
                 .map_err(|status| categorize(&status))
         }
     }
+}
+
+/// The tailscale.com version Go resolves for `app/tsgate`, without the `v`.
+pub(crate) fn tsgate_tailscale_version() -> String {
+    let output = std::process::Command::new("go")
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tsgate"))
+        .args([
+            "list",
+            "-mod=readonly",
+            "-m",
+            "-f",
+            "{{.Version}}",
+            "tailscale.com",
+        ])
+        .output()
+        .expect("Go toolchain required to resolve tsgate's tailscale.com version");
+    assert!(output.status.success(), "go list tailscale.com");
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .trim_start_matches('v')
+        .to_owned()
 }

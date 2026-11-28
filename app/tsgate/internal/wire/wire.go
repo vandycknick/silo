@@ -55,6 +55,8 @@ type State struct {
 	Suffix      string   `json:"suffix,omitempty"`
 	Tags        []string `json:"tags"`
 	Error       string   `json:"error,omitempty"`
+	// TailscaleVersion is the tailscale.com release compiled into tsgate.
+	TailscaleVersion string `json:"tailscale_version,omitempty"`
 }
 
 func (State) message() {}
@@ -110,7 +112,7 @@ func Decode(body []byte) (Message, error) {
 		m = &Shutdown{}
 	case "state":
 		m = &State{}
-		known = []string{"phase", "approval_url", "dns_name", "tailnet", "suffix", "tags", "error"}
+		known = []string{"phase", "approval_url", "dns_name", "tailnet", "suffix", "tags", "error", "tailscale_version"}
 	case "conn":
 		m = &Conn{}
 		known = []string{"listener", "remote"}

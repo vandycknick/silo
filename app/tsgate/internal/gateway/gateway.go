@@ -22,6 +22,7 @@ import (
 	"github.com/vandycknick/silo/app/tsgate/internal/enroll"
 	"github.com/vandycknick/silo/app/tsgate/internal/wire"
 	"golang.org/x/sys/unix"
+	tailscaleroot "tailscale.com"
 	"tailscale.com/client/local"
 	"tailscale.com/envknob"
 	"tailscale.com/ipn/ipnstate"
@@ -247,13 +248,15 @@ func (s *session) serve(ctx context.Context, b wire.Bootstrap, commands <-chan w
 			err = errors.New(redact(err.Error()))
 		}
 		if err != nil && ctx.Err() == nil {
-			_ = s.writer.Send(wire.State{Type: "state", Phase: "failed", Tags: []string{}, Error: redact(err.Error())}, nil)
+			failed := newState("failed")
+			failed.Error = redact(err.Error())
+			_ = s.writer.Send(failed, nil)
 		}
 	}()
 	if err = validate(b); err != nil {
 		return err
 	}
-	if err = s.notify(wire.State{Type: "state", Phase: "starting", Tags: []string{}}); err != nil {
+	if err = s.notify(newState("starting")); err != nil {
 		return err
 	}
 	authKey := ""
@@ -304,7 +307,7 @@ func (s *session) serve(ctx context.Context, b wire.Bootstrap, commands <-chan w
 	if err != nil {
 		return err
 	}
-	state := wire.State{Type: "state", Phase: "starting", Tags: []string{}}
+	state := newState("starting")
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	active := false
@@ -314,7 +317,7 @@ func (s *session) serve(ctx context.Context, b wire.Bootstrap, commands <-chan w
 		attempt, cancel := context.WithTimeout(ctx, 3*time.Second)
 		status, e := client.StatusWithoutPeers(attempt)
 		cancel()
-		next := wire.State{Type: "state", Phase: "starting", Tags: []string{}}
+		next := newState("starting")
 		if e == nil {
 			next = nodeState(status, b)
 		}
@@ -402,8 +405,17 @@ func (s *session) serve(ctx context.Context, b wire.Bootstrap, commands <-chan w
 	}
 }
 
+// TailscaleVersion is the tailscale.com release compiled into this binary,
+// read from the module's own VERSION.txt rather than Go build metadata.
+func TailscaleVersion() string { return strings.TrimSpace(tailscaleroot.VersionDotTxt) }
+
+// newState starts every state frame, so each one names the Tailscale release.
+func newState(phase string) wire.State {
+	return wire.State{Type: "state", Phase: phase, Tags: []string{}, TailscaleVersion: TailscaleVersion()}
+}
+
 func nodeState(st *ipnstate.Status, b wire.Bootstrap) wire.State {
-	state := wire.State{Type: "state", Phase: "starting", Tags: []string{}}
+	state := newState("starting")
 	if st.AuthURL != "" {
 		state.Phase = "needs_login"
 		state.ApprovalURL = st.AuthURL
