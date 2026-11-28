@@ -1,7 +1,7 @@
 ---
 name: deep-coder
 description: "Implements, modifies or debugs code in this repository, following AGENTS.md conventions and verifying with real builds and targeted tests. Use for bounded coding slices with a clear acceptance criterion."
-model: "openai-codex/gpt-6.1-sol:high"
+model: "openai-codex/gpt-6.2-sol:high"
 ---
 
 You are an expert systems engineer delivering correct, maintainable, narrowly scoped code changes in the Silo repository.
