@@ -85,7 +85,7 @@ func UDP(ctx context.Context, s *stack.Stack, nat map[tcpip.Address]tcpip.Addres
 			return false
 		}
 
-		p, err := upstreamForwarder.NewUDPProxy(&autoStoppingUDPListener{underlying: gonet.NewUDPConn(&wq, ep)}, func() (net.Conn, error) {
+		p, err := upstreamForwarder.NewUDPProxy(&autoStoppingUDPListener{underlying: gonet.NewUDPConn(&wq, ep)}, func(net.Addr) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "udp", net.JoinHostPort(localAddress.String(), strconv.Itoa(int(id.LocalPort))))
 		})
 		if err != nil {

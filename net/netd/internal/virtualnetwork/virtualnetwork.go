@@ -79,15 +79,17 @@ func New(ctx context.Context, networkConfig *config.NetworkConfig, captureFile *
 		return nil, errors.New("network configuration is required")
 	}
 	configuration := upstreamConfiguration(networkConfig)
-	_, subnet, err := net.ParseCIDR(configuration.Subnet)
+	ipPool, err := tap.NewIPPool(configuration.Subnet)
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse subnet cidr: %w", err)
 	}
-
-	ipPool := tap.NewIPPool(subnet)
-	ipPool.Reserve(net.ParseIP(configuration.GatewayIP), configuration.GatewayMacAddress)
+	if err := ipPool.Reserve(configuration.GatewayIP, configuration.GatewayMacAddress); err != nil {
+		return nil, fmt.Errorf("cannot reserve gateway ip: %w", err)
+	}
 	for ip, mac := range configuration.DHCPStaticLeases {
-		ipPool.Reserve(net.ParseIP(ip), mac)
+		if err := ipPool.Reserve(ip, mac); err != nil {
+			return nil, fmt.Errorf("cannot reserve static lease %q: %w", ip, err)
+		}
 	}
 
 	mtu := configuration.MTU

@@ -9,7 +9,7 @@ This package imports **only `os`**. Its `github.com/...` import path sorts befor
 `tailscale.com/...`, and it becomes eligible as soon as `os` is initialized.
 Upstream environment readers also require `os`, directly or through envknob.
 Explicit imports in the binary and node package place the guard in both graphs.
-Pinned v1.102.5 magicsock registers `TS_DEBUG_DISCO` and
+Pinned v1.106.1 magicsock registers `TS_DEBUG_DISCO` and
 `TS_DEBUG_MAGICSOCK_RING_BUFFER_MAX_SIZE_BYTES` during package initialization.
 Invalid values can log/fatal before main. envknob.Setenv does not reset its
 registered integer cache, so a main-time cache repair is not a solution.

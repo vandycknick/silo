@@ -231,16 +231,6 @@ func TestForwardHTTPSProxyAuthorityHeadersStreamingAndUpgrade(t *testing.T) {
 	if res.StatusCode != 421 || guest.calls.Load() != calls {
 		t.Fatal("wrong Host reached guest")
 	}
-	req, _ = http.NewRequest("CONNECT", "https://example.com/", nil)
-	res, err = client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	io.Copy(io.Discard, res.Body)
-	res.Body.Close()
-	if res.StatusCode != 405 {
-		t.Fatal("CONNECT accepted")
-	}
 	n.mu.Lock()
 	n.options.Identity = &ExpectedIdentity{}
 	n.running = false
@@ -266,6 +256,21 @@ func TestForwardHTTPSProxyAuthorityHeadersStreamingAndUpgrade(t *testing.T) {
 		t.Fatalf("stream: %q %v", line, err)
 	}
 	res.Body.Close()
+	// Go 1.27 never reuses a connection after CONNECT, even a rejected one, so
+	// this runs after the keepalive gate check above has had its reused socket.
+	req, _ = http.NewRequest("CONNECT", "https://example.com/", nil)
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	if res.StatusCode != 405 {
+		t.Fatal("CONNECT accepted")
+	}
+	if !res.Close {
+		t.Fatal("rejected CONNECT left its connection reusable")
+	}
 	config := client.Transport.(*http.Transport).TLSClientConfig.Clone()
 	conn, err := tls.Dial("tcp", addr, config)
 	if err != nil {
