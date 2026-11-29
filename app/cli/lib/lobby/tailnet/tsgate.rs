@@ -696,6 +696,10 @@ mod tests {
         .expect("lobby node running in time")
         .unwrap();
         assert_eq!(state.borrow().tags, vec!["tag:silo".to_string()]);
+        assert_eq!(
+            state.borrow().tailscale_version,
+            Some(crate::lobby::service::testing::tsgate_tailscale_version())
+        );
         assert_eq!(gate.state().borrow().phase, Phase::Running);
 
         net_in

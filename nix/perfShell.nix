@@ -56,7 +56,7 @@ pkgs.mkShell {
     pkgs.coreutils
     pkgs.curl
     pkgs.gzip
-  ] ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+  ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     distribution
     pkgs.glibc.static
     pkgs.util-linux

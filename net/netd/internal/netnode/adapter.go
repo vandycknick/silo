@@ -9,7 +9,7 @@ import (
 	"tailscale.com/tsnet"
 )
 
-// strictDialer is the ONLY unstable Tailscale API adapter. Pinned to v1.102.5.
+// strictDialer is the ONLY unstable Tailscale API adapter. Pinned to v1.106.1.
 // Server.Dial selects the host dialer when PeerForIP stops recognizing a peer,
 // even for tailnet ranges. Calling the netstack hook directly cannot do that.
 // Capture only after Up; never mutate the shared dialer or its callbacks.

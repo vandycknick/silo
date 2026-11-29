@@ -69,7 +69,7 @@ func (c *observationChanges) current(revision uint64) bool {
 }
 
 func notificationChange(v ipn.Notify) (relevant, full, invalidate bool) {
-	full = v.InitialStatus != nil || v.NetMap != nil || len(v.PeersChanged) != 0 || len(v.PeersRemoved) != 0 || len(v.PeerChangedPatch) != 0
+	full = v.InitialStatus != nil || len(v.PeersChanged) != 0 || len(v.PeersRemoved) != 0 || len(v.PeerChangedPatch) != 0
 	invalidate = v.ErrMessage != nil || (v.State != nil && *v.State != ipn.Running)
 	relevant = full || invalidate || v.SelfChange != nil || v.State != nil || v.BrowseToURL != nil || v.LoginFinished != nil
 	return
@@ -77,9 +77,8 @@ func notificationChange(v ipn.Notify) (relevant, full, invalidate bool) {
 
 func (n *Node) watch(ctx context.Context, client *local.Client, changes *observationChanges) {
 	for ctx.Err() == nil {
-		// Runtime NetMap notifications are legacy and absent on Linux. Explicit
-		// peer changes include removals and promoted per-field patches.
-		watcher, err := client.WatchIPNBus(ctx, ipn.NotifyInitialState|ipn.NotifyInitialStatus|ipn.NotifyPeerChanges|ipn.NotifyNoNetMap)
+		// Explicit peer changes include removals and promoted per-field patches.
+		watcher, err := client.WatchIPNBus(ctx, ipn.NotifyInitialState|ipn.NotifyInitialStatus|ipn.NotifyPeerChanges)
 		if err == nil {
 			first := true
 			for {

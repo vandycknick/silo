@@ -426,10 +426,16 @@ async fn early_rejection_actual_mock_run_wins_over_prospective_krun_and_info_rep
                 .outcome,
             libvm::MachineReadinessOutcome::Ready
         );
-        for args in [
-            vec!["pause", "source"],
-            vec!["snapshot", "create", "source", "--memory"],
-            vec!["fork", "source", "--name", "unallocated", "--live"],
+        for (args, refused) in [
+            (vec!["pause", "source"], "paused"),
+            (
+                vec!["snapshot", "create", "source", "--memory"],
+                "hibernated or snapshotted with memory",
+            ),
+            (
+                vec!["fork", "source", "--name", "unallocated", "--live"],
+                "forked while running",
+            ),
         ] {
             let before_home = snapshot(&root.join("home"));
             let before_catalog = live_catalog::snapshot(&root.join("home")).await;
@@ -437,8 +443,18 @@ async fn early_rejection_actual_mock_run_wins_over_prospective_krun_and_info_rep
             let output = run(root, "krun", &args);
             assert!(!output.status.success());
             let error = String::from_utf8(output.stderr).expect("error UTF-8");
+            // Device refusals keep backend names out of the message, so the
+            // positive pass proves the actual run won by naming the guest
+            // profile only the running mock monitor reports.
+            let expected = if positive {
+                format!(
+                    "a machine with guest profile `guest-lifecycle-unreported` cannot be {refused}"
+                )
+            } else {
+                "backend=mock".to_owned()
+            };
             assert!(
-                error.contains("backend=mock"),
+                error.contains(&expected),
                 "prospective backend replaced actual run: {error}"
             );
             assert_eq!(

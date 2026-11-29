@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,9 @@ func (o *owner) running(t *testing.T) wire.State {
 		}
 		if !sawState && s.Phase != "starting" {
 			t.Fatalf("first state: %+v", s)
+		}
+		if s.TailscaleVersion != moduleTailscaleVersion(t) {
+			t.Fatalf("state frame names tailscale %q, binary links %q", s.TailscaleVersion, moduleTailscaleVersion(t))
 		}
 		sawState = true
 		if s.Phase == "failed" {
@@ -344,4 +348,24 @@ func TestOwnerLossDuringEnrollment(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.stop(t)
+}
+
+// moduleTailscaleVersion is the tailscale.com module version the Go linker
+// recorded, independent of the VERSION.txt that state frames report.
+func moduleTailscaleVersion(t *testing.T) string {
+	t.Helper()
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("test binary has no build info")
+	}
+	for _, dep := range info.Deps {
+		if dep.Path == "tailscale.com" {
+			if dep.Replace != nil {
+				dep = dep.Replace
+			}
+			return strings.TrimPrefix(dep.Version, "v")
+		}
+	}
+	t.Fatal("test binary does not link tailscale.com")
+	return ""
 }

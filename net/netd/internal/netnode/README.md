@@ -1,6 +1,6 @@
 # Embedded node contract
 
-Pinned to `tailscale.com v1.102.5`, Go 1.26.6 (toolchain 1.26.8).
+Pinned to `tailscale.com v1.106.1`, Go 1.27.4.
 `adapter.go` is the single version-sensitive boundary for exported unstable
 `Server.Sys().Dialer.GetOK().NetstackDialTCP`. Capture after `Up`, check every
 pointer, call directly with a numeric `netip.AddrPort`. Do not replace it with

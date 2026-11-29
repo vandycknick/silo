@@ -13,13 +13,12 @@ import (
 
 	"github.com/vandycknick/silo/app/tsgate/internal/gateway"
 	"golang.org/x/sys/unix"
-	"runtime/debug"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
-func run(args []string, stderr io.Writer) int {
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == "version" {
-		fmt.Printf("tsgate control protocol 1, tailscale %s\n", tailscaleVersion())
+		fmt.Fprintf(stdout, "tsgate control protocol 1, tailscale %s\n", gateway.TailscaleVersion())
 		return 0
 	}
 	flags := flag.NewFlagSet("tsgate", flag.ContinueOnError)
@@ -69,16 +68,4 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// tailscaleVersion reports the pinned tailscale.com module this binary embeds.
-func tailscaleVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, dep := range info.Deps {
-			if dep.Path == "tailscale.com" {
-				return dep.Version
-			}
-		}
-	}
-	return "unknown"
 }

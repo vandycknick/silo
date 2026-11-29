@@ -30,6 +30,9 @@ use futures::future::BoxFuture;
 use silod_spec::daemon::v1 as w;
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Instant};
 
+/// Reports the Tailscale release of the tsgate process serving right now.
+pub(crate) type VersionSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 pub(crate) struct ServiceConfig {
     pub(crate) home: PathBuf,
     pub(crate) config_dir: PathBuf,
@@ -41,6 +44,7 @@ pub(crate) struct ServiceConfig {
     pub(crate) jobs: Arc<jobs::Registry>,
     pub(crate) visible_names:
         Arc<dyn Fn() -> BoxFuture<'static, Outcome<Vec<String>>> + Send + Sync>,
+    pub(crate) tailscale_version: VersionSource,
     pub(crate) node_pin: Option<NodePin>,
     pub(crate) lobby_hostname: String,
     pub(crate) vm_nodes_enabled: bool,
@@ -217,7 +221,7 @@ impl Service {
         VersionView {
             lobby: env!("CARGO_PKG_VERSION").into(),
             silod: env!("CARGO_PKG_VERSION").into(),
-            tailscale: "1.102.5".into(),
+            tailscale: (self.config.tailscale_version)().unwrap_or_else(|| "unknown".into()),
         }
     }
 
@@ -396,6 +400,18 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn versions_report_the_serving_tsgate_release() {
+        let mut fixture = testing::fixture().await;
+        assert_eq!(fixture.service.versions().tailscale, "unknown");
+        std::sync::Arc::get_mut(&mut fixture.service.config)
+            .unwrap()
+            .tailscale_version = std::sync::Arc::new(|| Some("1.106.1".into()));
+        let versions = fixture.service.versions();
+        assert_eq!(versions.tailscale, "1.106.1");
+        assert_eq!(versions.lobby, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[tokio::test]
     async fn flooding_node_is_limited_without_blocking_another_node() {
         let fixture = testing::fixture().await;
         let flood = testing::caller("user:1", &[]);
@@ -512,7 +528,7 @@ mod tests {
         assert_eq!(records.len(), 5);
         assert_eq!(records[2]["allowed"], false);
         assert_eq!(records[2]["code"], "forbidden");
-        assert_eq!(fixture.service.versions().tailscale, "1.102.5");
+        assert_eq!(fixture.service.versions().tailscale, "unknown");
         assert_eq!(
             fixture
                 .service
